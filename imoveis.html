@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const PAGE_SIZE = 9;
+    const TYPES = ['apartamento', 'casa', 'comercial'];
+    let sort = 'relevance';
+    let page = 1;
+
+    // Apply ?neighborhood= / ?type= once on first load into persisted filters.
+    (function applyUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const patch = {};
+      if (params.get('neighborhood')) patch.neighborhood = params.get('neighborhood');
+      if (params.get('type')) patch.type = params.get('type');
+      if (params.get('q')) patch.query = params.get('q');
+      if (Object.keys(patch).length) Rental.setPropertyFilters(patch);
+    })();
+
+    function filterBar() {
+      const t = UI.t;
+      const f = Rental.get().propertyFilters;
+      const ctrl = 'focus-ring h-10 w-full rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const hoods = Query.uniqueNeighborhoods(Query.availableProperties(Rental.get().properties));
+      const typeOpts = '<option value="">' + t('listings.anyType') + '</option>' + TYPES.map((tp) => '<option value="' + tp + '"' + (f.type === tp ? ' selected' : '') + '>' + t('types.' + tp) + '</option>').join('');
+      const hoodOpts = '<option value="">' + t('listings.anyNeighborhood') + '</option>' + hoods.map((n) => '<option value="' + n + '"' + (f.neighborhood === n ? ' selected' : '') + '>' + n + '</option>').join('');
+      const bedOpts = '<option value="">' + t('listings.anyBedrooms') + '</option>' + [1, 2, 3, 4].map((b) => '<option value="' + b + '"' + (f.bedrooms === b ? ' selected' : '') + '>' + b + '+</option>').join('');
+      const lbl = 'mb-1.5 block text-xs font-medium text-muted';
+      return (
+        '<div class="surface-card rounded-2xl border p-5"><div class="flex items-center justify-between"><h2 class="text-sm font-semibold text-heading">' + t('listings.filters') + '</h2>' +
+        '<button type="button" data-clear class="text-xs font-medium text-brand-600 hover:text-brand-700">' + t('listings.clear') + '</button></div>' +
+        '<div class="mt-4 space-y-4">' +
+        '<div><label class="' + lbl + '">' + t('common.search') + '</label><input data-q value="' + (f.query || '') + '" class="' + ctrl + '"/></div>' +
+        '<div><label class="' + lbl + '">' + t('listings.type') + '</label><select data-type class="' + ctrl + '">' + typeOpts + '</select></div>' +
+        '<div><label class="' + lbl + '">' + t('listings.neighborhood') + '</label><select data-hood class="' + ctrl + '">' + hoodOpts + '</select></div>' +
+        '<div><label class="' + lbl + '">' + t('listings.bedrooms') + '</label><select data-beds class="' + ctrl + '">' + bedOpts + '</select></div>' +
+        '<div><label class="' + lbl + '">' + t('listings.rentRange') + '</label><div class="grid grid-cols-2 gap-2"><input data-min type="number" placeholder="' + t('listings.minRent') + '" value="' + (f.minRent != null ? f.minRent : '') + '" class="' + ctrl + '"/><input data-max type="number" placeholder="' + t('listings.maxRent') + '" value="' + (f.maxRent != null ? f.maxRent : '') + '" class="' + ctrl + '"/></div></div>' +
+        '</div></div>'
+      );
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const f = Rental.get().propertyFilters;
+      const base = Query.availableProperties(Rental.get().properties);
+      const filtered = Query.filterProperties(base, f);
+      const sorted = Query.sortProperties(filtered, sort);
+      const result = Query.paginate(sorted, page, PAGE_SIZE);
+
+      const sortSel = '<select data-sort class="focus-ring h-10 rounded-lg border border-themed bg-transparent px-3 text-sm text-body">' +
+        [['relevance', 'sortRelevance'], ['rent-asc', 'sortRentAsc'], ['rent-desc', 'sortRentDesc'], ['area-desc', 'sortAreaDesc'], ['recent', 'sortRecent']]
+          .map(([v, k]) => '<option value="' + v + '"' + (sort === v ? ' selected' : '') + '>' + t('listings.' + k) + '</option>').join('') + '</select>';
+
+      const grid = result.items.length === 0
+        ? UI.emptyState({ icon: 'building', title: t('listings.empty'), description: t('listings.emptyDesc'), action: '<button type="button" data-clear class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">' + t('listings.clear') + '</button>' })
+        : '<div class="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">' + result.items.map((p) => UI.propertyCard(p)).join('') + '</div>' + pager(result);
+
+      document.getElementById('tx-main').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">' +
+        '<div class="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><h1 class="text-2xl font-bold text-heading">' + t('listings.title') + '</h1><p class="mt-1 text-sm text-muted">' + t('listings.subtitle', { count: result.total }) + '</p></div>' +
+        '<div class="flex items-center gap-2">' + sortSel + '</div></div>' +
+        '<div class="grid gap-6 lg:grid-cols-[280px_1fr]"><aside><div class="lg:sticky lg:top-20">' + filterBar() + '</div></aside><div>' + grid + '</div></div></div>';
+
+      wire();
+    };
+
+    function pager(result) {
+      if (result.pageCount <= 1) return '';
+      const t = UI.t, icon = UI.icon;
+      return '<div class="mt-8 flex items-center justify-between"><p class="text-sm text-muted">' + t('common.showing', { from: (result.page - 1) * PAGE_SIZE + 1, to: Math.min(result.page * PAGE_SIZE, result.total), total: result.total }) + '</p>' +
+        '<div class="flex gap-2"><button type="button" data-prev ' + (result.page <= 1 ? 'disabled' : '') + ' class="flex h-9 items-center gap-1 rounded-lg border border-themed px-3 text-sm text-body disabled:opacity-40">' + icon('chevron-left', { size: 14 }) + t('common.previous') + '</button>' +
+        '<button type="button" data-next ' + (result.page >= result.pageCount ? 'disabled' : '') + ' class="flex h-9 items-center gap-1 rounded-lg border border-themed px-3 text-sm text-body disabled:opacity-40">' + t('common.next') + icon('chevron-right', { size: 14 }) + '</button></div></div>';
+    }
+
+    function wire() {
+      const main = document.getElementById('tx-main');
+      const set = (patch) => { page = 1; Rental.setPropertyFilters(patch); window.renderPage(); };
+      const q = main.querySelector('[data-q]');
+      if (q) q.addEventListener('input', (e) => { Rental.setPropertyFilters({ query: e.target.value }); page = 1; clearTimeout(window._t); window._t = setTimeout(window.renderPage, 250); });
+      main.querySelector('[data-type]') && main.querySelector('[data-type]').addEventListener('change', (e) => set({ type: e.target.value }));
+      main.querySelector('[data-hood]') && main.querySelector('[data-hood]').addEventListener('change', (e) => set({ neighborhood: e.target.value }));
+      main.querySelector('[data-beds]') && main.querySelector('[data-beds]').addEventListener('change', (e) => set({ bedrooms: e.target.value ? Number(e.target.value) : null }));
+      main.querySelector('[data-min]') && main.querySelector('[data-min]').addEventListener('change', (e) => set({ minRent: e.target.value ? Number(e.target.value) : null }));
+      main.querySelector('[data-max]') && main.querySelector('[data-max]').addEventListener('change', (e) => set({ maxRent: e.target.value ? Number(e.target.value) : null }));
+      main.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => { Rental.resetPropertyFilters(); page = 1; window.renderPage(); }));
+      const sortEl = main.querySelector('[data-sort]');
+      if (sortEl) sortEl.addEventListener('change', (e) => { sort = e.target.value; page = 1; window.renderPage(); });
+      main.querySelector('[data-prev]') && main.querySelector('[data-prev]').addEventListener('click', () => { page = Math.max(1, page - 1); window.renderPage(); window.scrollTo(0, 0); });
+      main.querySelector('[data-next]') && main.querySelector('[data-next]').addEventListener('click', () => { page = page + 1; window.renderPage(); window.scrollTo(0, 0); });
+    }
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

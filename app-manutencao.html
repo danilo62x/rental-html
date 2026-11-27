@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const TYPES = ['hidraulica', 'eletrica', 'pintura', 'estrutural', 'eletrodomestico', 'outro'];
+    const PRIORITIES = ['baixa', 'media', 'alta'];
+
+    function openNewModal() {
+      const t = UI.t;
+      const props = Rental.get().properties;
+      const ctrl = 'focus-ring h-11 w-full rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const lbl = 'mb-1.5 block text-sm font-medium text-heading';
+      const body =
+        '<form data-maint-form class="space-y-4">' +
+        '<div><label class="' + lbl + '">' + t('maintenance.form.property') + '</label><select name="propertyId" class="' + ctrl + '">' + props.map((p) => '<option value="' + p.id + '">' + p.title + '</option>').join('') + '</select></div>' +
+        '<div class="grid gap-4 sm:grid-cols-2"><div><label class="' + lbl + '">' + t('maintenance.form.type') + '</label><select name="type" class="' + ctrl + '">' + TYPES.map((tp) => '<option value="' + tp + '">' + t('maintenanceType.' + tp) + '</option>').join('') + '</select></div>' +
+        '<div><label class="' + lbl + '">' + t('maintenance.form.priority') + '</label><select name="priority" class="' + ctrl + '">' + PRIORITIES.map((p) => '<option value="' + p + '"' + (p === 'media' ? ' selected' : '') + '>' + t('priority.' + p) + '</option>').join('') + '</select></div></div>' +
+        '<div><label class="' + lbl + '">' + t('maintenance.form.title') + '</label><input name="title" class="' + ctrl + '"/></div>' +
+        '<div><label class="' + lbl + '">' + t('maintenance.form.description') + '</label><textarea name="description" rows="3" class="focus-ring w-full rounded-lg border border-themed bg-card-bg px-3 py-2 text-sm text-body surface-card"></textarea></div>' +
+        '<div><label class="' + lbl + '">' + t('maintenance.form.cost') + '</label><input name="cost" type="number" value="0" class="' + ctrl + '"/></div>' +
+        '</form>';
+      const footer =
+        '<button type="button" data-modal-close class="rounded-lg border border-themed px-4 py-2 text-sm font-medium text-body hover:bg-gray-50 dark:hover:bg-gray-800">' + t('common.cancel') + '</button>' +
+        '<button type="button" data-maint-save class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">' + t('maintenance.create') + '</button>';
+      const host = document.getElementById('modal-host');
+      host.innerHTML = UI.modal('maint-modal', { title: t('maintenance.create'), body: body, footer: footer, size: 'lg' });
+      UI.openModal('maint-modal');
+      host.querySelector('[data-maint-save]').addEventListener('click', () => {
+        const form = host.querySelector('[data-maint-form]');
+        if (!form.title.value.trim()) { UI.notify(t('maintenance.form.title'), 'error'); return; }
+        Rental.openMaintenance({
+          propertyId: Number(form.propertyId.value), contractId: null, type: form.type.value,
+          title: form.title.value, description: form.description.value, priority: form.priority.value, cost: Number(form.cost.value),
+        });
+        UI.notify(t('maintenance.opened'), 'success');
+        UI.closeModal('maint-modal');
+        window.renderPage();
+      });
+    }
+
+    function buildTable() {
+      const t = UI.t;
+      const L = Rental.lookups();
+      return UI.dataTable({
+        id: 'maint-table',
+        rows: Rental.get().maintenance,
+        pageSize: 10,
+        searchKeys: ['code', 'title'],
+        columns: [
+          { key: 'code', header: t('maintenance.columnCode'), render: (m) => '<span class="font-medium text-heading">' + m.code + '</span>' },
+          { key: 'title', header: t('maintenance.columnTitle'), render: (m) => '<div><p class="font-medium text-body">' + m.title + '</p><p class="text-xs text-muted">' + L.propertyTitle(m.propertyId) + '</p></div>' },
+          { key: 'type', header: t('maintenance.columnType'), render: (m) => '<span class="text-muted">' + t('maintenanceType.' + m.type) + '</span>' },
+          { key: 'priority', header: t('maintenance.columnPriority'), render: (m) => UI.priorityPill(m.priority) },
+          { key: 'cost', header: t('maintenance.columnCost'), render: (m) => '<span class="tabular-nums">' + UI.fmt(m.cost) + '</span>' },
+          { key: 'status', header: t('maintenance.columnStatus'), render: (m) => UI.maintenanceStatusPill(m.status) },
+          { key: null, header: '', sortable: false, render: (m) => {
+            let out = '<div class="flex items-center gap-2">';
+            if (m.status === 'aberto') out += '<button type="button" data-schedule="' + m.id + '" class="flex items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 py-1.5 text-xs font-medium text-brand-600 transition hover:bg-brand-100 dark:bg-brand-500/15">' + UI.icon('calendar', { size: 14 }) + ' ' + t('maintenance.schedule') + '</button>';
+            if (m.status !== 'concluido') out += '<button type="button" data-complete="' + m.id + '" class="flex items-center gap-1.5 rounded-lg bg-success-50 px-2.5 py-1.5 text-xs font-medium text-success-700 transition hover:bg-success-100 dark:bg-success-500/15 dark:text-success-500">' + UI.icon('check', { size: 14 }) + ' ' + t('maintenance.complete') + '</button>';
+            return out + '</div>';
+          } },
+        ],
+      });
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const openCount = Query.openMaintenanceCount(Rental.get().maintenance);
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('maintenance.title'), subtitle: t('maintenance.subtitle', { count: openCount }), action: '<button type="button" data-new class="flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('wrench', { size: 18 }) + ' ' + t('maintenance.new') + '</button>' }) +
+        buildTable() +
+        '<div id="modal-host"></div>';
+
+      UI.renderTable('maint-table');
+      const page = document.getElementById('page');
+      page.querySelector('[data-new]').addEventListener('click', openNewModal);
+      page.addEventListener('click', (e) => {
+        const sc = e.target.closest('[data-schedule]');
+        const cp = e.target.closest('[data-complete]');
+        if (sc) { Rental.setMaintenanceStatus(Number(sc.getAttribute('data-schedule')), 'agendado', new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)); UI.notify(UI.t('maintenance.scheduled'), 'success'); window.renderPage(); }
+        else if (cp) { Rental.setMaintenanceStatus(Number(cp.getAttribute('data-complete')), 'concluido'); UI.notify(UI.t('maintenance.completed'), 'success'); window.renderPage(); }
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

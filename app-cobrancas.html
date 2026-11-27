@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const STATUSES = ['paga', 'pendente', 'atrasada'];
+    const ui = { competency: '', status: '' };
+
+    function rows() {
+      const L = Rental.lookups();
+      return Query.filterCharges(Rental.get().charges, ui, L.contractCode, L.contractTenantName);
+    }
+
+    function buildTable() {
+      const t = UI.t;
+      const L = Rental.lookups();
+      return UI.dataTable({
+        id: 'charges-table',
+        rows: rows(),
+        pageSize: 12,
+        searchKeys: ['competency'],
+        columns: [
+          { key: 'competency', header: t('charges.columnCompetency'), render: (c) => '<span class="font-medium text-heading">' + c.competency + '</span>' },
+          { key: 'contractId', header: t('charges.columnContract'), sortable: false, render: (c) => L.contractCode(c.contractId) },
+          { key: null, header: t('charges.columnTenant'), sortable: false, render: (c) => L.contractTenantName(c.contractId) },
+          { key: 'dueDate', header: t('charges.columnDue'), render: (c) => UI.fmtDate(c.dueDate) },
+          { key: 'amount', header: t('charges.columnAmount'), render: (c) => '<span class="font-semibold tabular-nums text-body">' + UI.fmt(c.amount) + '</span>' },
+          { key: 'status', header: t('charges.columnStatus'), sortable: false, render: (c) => UI.chargeStatusPill(Query.liveChargeStatus(c)) },
+          { key: null, header: '', sortable: false, render: (c) =>
+            Query.liveChargeStatus(c) !== 'paga'
+              ? '<button type="button" data-pay="' + c.id + '" class="flex items-center gap-1.5 rounded-lg bg-success-50 px-2.5 py-1.5 text-xs font-medium text-success-700 transition hover:bg-success-100 dark:bg-success-500/15 dark:text-success-500">' + UI.icon('check', { size: 14 }) + ' ' + t('charges.markPaid') + '</button>'
+              : '<span class="text-xs text-muted">—</span>'
+          },
+        ],
+      });
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const st = Rental.get();
+      const charges = st.charges;
+      const received = charges.filter((c) => Query.liveChargeStatus(c) === 'paga').reduce((s, c) => s + c.amount, 0);
+      const open = Query.openTotal(charges);
+      const overdue = Query.overdueTotal(charges);
+      const competencies = Query.uniqueCompetencies(charges);
+      const selectCls = 'focus-ring h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const compOpts = '<option value="">' + t('charges.allCompetencies') + '</option>' + competencies.map((c) => '<option value="' + c + '"' + (ui.competency === c ? ' selected' : '') + '>' + c + '</option>').join('');
+      const statusOpts = '<option value="">' + t('common.all') + '</option>' + STATUSES.map((s) => '<option value="' + s + '"' + (ui.status === s ? ' selected' : '') + '>' + t('chargeStatus.' + s) + '</option>').join('');
+
+      const summary =
+        '<div class="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5"><p class="text-sm text-muted">' + t('charges.summaryReceived') + '</p><p class="mt-1 text-xl font-bold tabular-nums text-success-600">' + UI.fmt(received) + '</p></div>' +
+        '<div class="surface-card rounded-2xl border p-5"><p class="text-sm text-muted">' + t('charges.summaryOpen') + '</p><p class="mt-1 text-xl font-bold tabular-nums text-warning-600">' + UI.fmt(open) + '</p></div>' +
+        '<div class="surface-card rounded-2xl border p-5"><p class="text-sm text-muted">' + t('charges.summaryOverdue') + '</p><p class="mt-1 text-xl font-bold tabular-nums text-error-500">' + UI.fmt(overdue) + '</p></div>' +
+        '</div>';
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('charges.title'), subtitle: t('charges.subtitle'), action: '<button type="button" data-generate class="flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('receipt', { size: 18 }) + ' ' + t('charges.generate') + '</button>' }) +
+        summary +
+        UI.filterBar('<select data-comp class="' + selectCls + '">' + compOpts + '</select><select data-status class="' + selectCls + '">' + statusOpts + '</select>') +
+        buildTable();
+
+      UI.renderTable('charges-table');
+      wire();
+    };
+
+    function wire() {
+      const page = document.getElementById('page');
+      page.querySelector('[data-generate]').addEventListener('click', () => {
+        const n = Rental.generateCharges();
+        if (n > 0) UI.notify(UI.t('charges.generated', { count: n }), 'success');
+        else UI.notify(UI.t('charges.generatedNone'), 'info');
+        window.renderPage();
+      });
+      page.querySelector('[data-comp]').addEventListener('change', (e) => { ui.competency = e.target.value; UI.setTableRows('charges-table', rows()); });
+      page.querySelector('[data-status]').addEventListener('change', (e) => { ui.status = e.target.value; UI.setTableRows('charges-table', rows()); });
+      page.addEventListener('click', (e) => {
+        const pay = e.target.closest('[data-pay]');
+        if (pay) { Rental.markChargePaid(Number(pay.getAttribute('data-pay'))); UI.notify(UI.t('charges.paid'), 'success'); window.renderPage(); }
+      });
+    }
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

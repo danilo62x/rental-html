@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    function openDetail(tenant) {
+      const t = UI.t;
+      const st = Rental.get();
+      const L = Rental.lookups();
+      const contract = tenant.contractId ? L.contractById(tenant.contractId) : null;
+      const charges = contract ? Query.chargesForContract(st.charges, contract.id).slice(0, 5) : [];
+      const code = tenant.contractId ? L.contractCode(tenant.contractId) : undefined;
+
+      let body = UI.tenantCard(tenant, code);
+      if (contract) {
+        body += '<div class="mt-5"><p class="mb-2 text-sm font-semibold text-heading">' + L.propertyTitle(contract.propertyId) + '</p>' +
+          '<ul class="divide-y divide-themed rounded-xl border border-themed">' + charges.map((c) =>
+            '<li class="flex items-center justify-between gap-3 px-4 py-3"><span class="text-sm text-body">' + c.competency + '</span><div class="flex items-center gap-3"><span class="text-sm font-semibold tabular-nums text-body">' + UI.fmt(c.amount) + '</span>' + UI.chargeStatusPill(Query.liveChargeStatus(c)) + '</div></li>'
+          ).join('') + '</ul></div>';
+      }
+
+      const host = document.getElementById('drawer-host');
+      host.innerHTML = UI.drawer('tenant-drawer', { title: t('tenants.detailTitle'), body: body, width: 'max-w-md' });
+      UI.openDrawer('tenant-drawer');
+    }
+
+    window.renderPage = function () {
+      const t = UI.t;
+      const st = Rental.get();
+      const L = Rental.lookups();
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('tenants.title'), subtitle: t('tenants.subtitle', { count: st.tenants.length }) }) +
+        UI.dataTable({
+          id: 'tenants-table',
+          rows: st.tenants,
+          pageSize: 10,
+          onRowClick: openDetail,
+          searchKeys: ['name', 'email', 'document'],
+          columns: [
+            { key: 'name', header: t('tenants.columnName'), render: (tn) => '<div class="flex items-center gap-3">' + UI.avatar(tn.name, 'sm') + '<span class="font-medium text-heading">' + tn.name + '</span></div>' },
+            { key: null, header: t('tenants.columnContact'), sortable: false, render: (tn) => '<div class="text-xs"><p class="text-body">' + tn.email + '</p><p class="text-muted">' + tn.phone + '</p></div>' },
+            { key: 'document', header: t('tenants.columnDocument') },
+            { key: 'contractId', header: t('tenants.columnContract'), render: (tn) => tn.contractId ? UI.badge(L.contractCode(tn.contractId), 'brand') : UI.badge(t('tenants.noContract'), 'gray') },
+            { key: 'since', header: t('tenants.columnSince'), render: (tn) => UI.fmtDate(tn.since) },
+          ],
+        }) +
+        '<div id="drawer-host"></div>';
+
+      UI.renderTable('tenants-table');
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const STATUSES = ['ativo', 'atraso', 'encerrado'];
+    const INDEXES = ['IGPM', 'IPCA', 'INCC'];
+    const GUARANTEES = ['fiador', 'caucao', 'seguro', 'titulo'];
+    const ui = { status: '' };
+
+    function rows() {
+      const L = Rental.lookups();
+      return Query.filterContracts(Rental.get().contracts, { status: ui.status }, L.tenantName, L.propertyTitle);
+    }
+
+    function openDetail(c) {
+      const t = UI.t;
+      const st = Rental.get();
+      const L = Rental.lookups();
+      const detailCharges = Query.chargesForContract(st.charges, c.id);
+      const chargesList = detailCharges.length === 0
+        ? '<p class="text-sm text-muted">' + t('contracts.noCharges') + '</p>'
+        : '<ul class="divide-y divide-themed rounded-xl border border-themed">' + detailCharges.map((ch) =>
+            '<li class="flex items-center justify-between gap-3 px-4 py-3"><div><p class="text-sm font-medium text-body">' + ch.competency + '</p><p class="text-xs text-muted">' + UI.fmtDate(ch.dueDate) + '</p></div><div class="flex items-center gap-3"><span class="text-sm font-semibold tabular-nums text-body">' + UI.fmt(ch.amount) + '</span>' + UI.chargeStatusPill(Query.liveChargeStatus(ch)) + '</div></li>'
+          ).join('') + '</ul>';
+
+      const body =
+        '<div class="space-y-5"><div class="flex items-center justify-between"><div><p class="text-lg font-bold text-heading">' + c.code + '</p><p class="text-sm text-muted">' + L.propertyTitle(c.propertyId) + '</p></div>' + UI.statusPill(c.status) + '</div>' +
+        '<dl class="grid grid-cols-2 gap-3 rounded-xl border border-themed p-4 text-sm">' +
+        '<div><dt class="text-muted">' + t('contracts.tenant') + '</dt><dd class="font-medium text-body">' + L.tenantName(c.tenantId) + '</dd></div>' +
+        '<div><dt class="text-muted">' + t('contracts.owner') + '</dt><dd class="font-medium text-body">' + L.ownerName(c.ownerId) + '</dd></div>' +
+        '<div><dt class="text-muted">' + t('contracts.rent') + '</dt><dd class="font-medium text-body">' + UI.fmt(c.rent) + '</dd></div>' +
+        '<div><dt class="text-muted">' + t('contracts.dueDay') + '</dt><dd class="font-medium text-body">' + c.dueDay + '</dd></div>' +
+        '<div class="col-span-2"><dt class="text-muted">' + t('contracts.period') + '</dt><dd class="font-medium text-body">' + UI.fmtDate(c.startDate) + ' – ' + UI.fmtDate(c.endDate) + '</dd></div>' +
+        '<div><dt class="text-muted">' + t('contracts.index') + '</dt><dd class="font-medium text-body">' + t('rentIndex.' + c.index) + '</dd></div>' +
+        '<div><dt class="text-muted">' + t('contracts.guarantee') + '</dt><dd class="font-medium text-body">' + t('guarantee.' + c.guarantee) + '</dd></div></dl>' +
+        '<div><h4 class="mb-2 text-sm font-semibold text-heading">' + t('contracts.charges') + '</h4>' + chargesList + '</div></div>';
+
+      const host = document.getElementById('drawer-host');
+      host.innerHTML = UI.drawer('contract-drawer', { title: t('contracts.detailTitle'), body: body, width: 'max-w-lg' });
+      UI.openDrawer('contract-drawer');
+    }
+
+    function openNewModal() {
+      const t = UI.t;
+      const st = Rental.get();
+      const avail = Query.availableProperties(st.properties);
+      const propList = avail.length ? avail : st.properties;
+      const without = st.tenants.filter((tn) => tn.contractId === null);
+      const prospects = without.length ? without : st.tenants;
+      const ctrl = 'focus-ring h-11 w-full rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const lbl = 'mb-1.5 block text-sm font-medium text-heading';
+      const today = new Date().toISOString().slice(0, 10);
+      const end = new Date(Date.now() + 730 * 86400000).toISOString().slice(0, 10);
+
+      const body =
+        '<form data-contract-form class="space-y-4">' +
+        '<div><label class="' + lbl + '">' + t('contracts.form.property') + '</label><select name="propertyId" class="' + ctrl + '">' + propList.map((p) => '<option value="' + p.id + '" data-rent="' + p.rent + '">' + p.title + '</option>').join('') + '</select></div>' +
+        '<div><label class="' + lbl + '">' + t('contracts.form.tenant') + '</label><select name="tenantId" class="' + ctrl + '">' + prospects.map((tn) => '<option value="' + tn.id + '">' + tn.name + '</option>').join('') + '</select></div>' +
+        '<div class="grid gap-4 sm:grid-cols-2"><div><label class="' + lbl + '">' + t('contracts.form.startDate') + '</label><input name="startDate" type="date" value="' + today + '" class="' + ctrl + '"/></div><div><label class="' + lbl + '">' + t('contracts.form.endDate') + '</label><input name="endDate" type="date" value="' + end + '" class="' + ctrl + '"/></div></div>' +
+        '<div class="grid gap-4 sm:grid-cols-2"><div><label class="' + lbl + '">' + t('contracts.form.rent') + '</label><input name="rent" type="number" value="' + (propList[0] ? propList[0].rent : 0) + '" class="' + ctrl + '"/></div><div><label class="' + lbl + '">' + t('contracts.form.dueDay') + '</label><input name="dueDay" type="number" value="5" class="' + ctrl + '"/></div></div>' +
+        '<div class="grid gap-4 sm:grid-cols-2"><div><label class="' + lbl + '">' + t('contracts.form.index') + '</label><select name="index" class="' + ctrl + '">' + INDEXES.map((i) => '<option value="' + i + '">' + t('rentIndex.' + i) + '</option>').join('') + '</select></div><div><label class="' + lbl + '">' + t('contracts.form.guarantee') + '</label><select name="guarantee" class="' + ctrl + '">' + GUARANTEES.map((g) => '<option value="' + g + '">' + t('guarantee.' + g) + '</option>').join('') + '</select></div></div>' +
+        '</form>';
+      const footer =
+        '<button type="button" data-modal-close class="rounded-lg border border-themed px-4 py-2 text-sm font-medium text-body hover:bg-gray-50 dark:hover:bg-gray-800">' + t('common.cancel') + '</button>' +
+        '<button type="button" data-contract-save class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">' + t('contracts.create') + '</button>';
+      const host = document.getElementById('modal-host');
+      host.innerHTML = UI.modal('contract-modal', { title: t('contracts.create'), body: body, footer: footer, size: 'lg' });
+      UI.openModal('contract-modal');
+      const form = host.querySelector('[data-contract-form]');
+      form.propertyId.addEventListener('change', (e) => {
+        const opt = e.target.selectedOptions[0];
+        if (opt) form.rent.value = opt.getAttribute('data-rent');
+      });
+      host.querySelector('[data-contract-save]').addEventListener('click', () => {
+        if (!form.propertyId.value || !form.tenantId.value) return;
+        Rental.createContract({
+          propertyId: Number(form.propertyId.value), tenantId: Number(form.tenantId.value),
+          startDate: form.startDate.value, endDate: form.endDate.value, rent: Number(form.rent.value),
+          dueDay: Number(form.dueDay.value), index: form.index.value, guarantee: form.guarantee.value,
+        });
+        UI.notify(UI.t('contracts.created'), 'success');
+        UI.closeModal('contract-modal');
+        window.renderPage();
+      });
+    }
+
+    function buildTable() {
+      const t = UI.t;
+      const L = Rental.lookups();
+      return UI.dataTable({
+        id: 'contracts-table',
+        rows: rows(),
+        pageSize: 10,
+        onRowClick: openDetail,
+        searchKeys: ['code'],
+        columns: [
+          { key: 'code', header: t('contracts.columnCode'), render: (c) => '<span class="font-medium text-heading">' + c.code + '</span>' },
+          { key: 'propertyId', header: t('contracts.columnProperty'), sortable: false, render: (c) => L.propertyTitle(c.propertyId) },
+          { key: 'tenantId', header: t('contracts.columnTenant'), sortable: false, render: (c) => L.tenantName(c.tenantId) },
+          { key: 'rent', header: t('contracts.columnRent'), render: (c) => '<span class="tabular-nums">' + UI.fmt(c.rent) + '</span>' },
+          { key: null, header: t('contracts.columnPeriod'), sortable: false, render: (c) => '<span class="text-xs text-muted">' + UI.fmtDate(c.startDate) + ' – ' + UI.fmtDate(c.endDate) + '</span>' },
+          { key: 'status', header: t('contracts.columnStatus'), render: (c) => UI.statusPill(c.status) },
+        ],
+      });
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const selectCls = 'focus-ring h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const statusOpts = '<option value="">' + t('common.all') + '</option>' + STATUSES.map((s) => '<option value="' + s + '"' + (ui.status === s ? ' selected' : '') + '>' + t('contractStatus.' + s) + '</option>').join('');
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('contracts.title'), subtitle: t('contracts.subtitle', { count: Rental.get().contracts.length }), action: '<button type="button" data-new class="flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 18 }) + ' ' + t('contracts.new') + '</button>' }) +
+        UI.filterBar('<select data-status class="' + selectCls + '">' + statusOpts + '</select>') +
+        buildTable() +
+        '<div id="drawer-host"></div><div id="modal-host"></div>';
+
+      UI.renderTable('contracts-table');
+      const page = document.getElementById('page');
+      page.querySelector('[data-new]').addEventListener('click', openNewModal);
+      page.querySelector('[data-status]').addEventListener('change', (e) => { ui.status = e.target.value; UI.setTableRows('contracts-table', rows()); });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

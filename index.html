@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const STEPS = [
+      { icon: 'search', titleKey: 'home.step1Title', descKey: 'home.step1Desc' },
+      { icon: 'file-signature', titleKey: 'home.step2Title', descKey: 'home.step2Desc' },
+      { icon: 'key', titleKey: 'home.step3Title', descKey: 'home.step3Desc' },
+    ];
+    const STATS = [
+      { icon: 'building', value: '1.2k+', labelKey: 'home.statsProperties' },
+      { icon: 'users', value: '980', labelKey: 'home.statsTenants' },
+      { icon: 'percent', value: '94%', labelKey: 'home.statsOccupancy' },
+      { icon: 'check-circle', value: '97%', labelKey: 'home.statsOnTime' },
+    ];
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const properties = Rental.get().properties;
+      const available = Query.availableProperties(properties);
+      const featured = Query.sortProperties(available, 'relevance').slice(0, 6);
+      const neighborhoods = Query.uniqueNeighborhoods(available).slice(0, 6);
+
+      const hero =
+        '<section class="relative overflow-hidden"><div class="absolute inset-0 -z-10 bg-gradient-to-br from-brand-50 via-white to-brand-100 dark:from-gray-900 dark:via-gray-dark dark:to-gray-900"></div>' +
+        '<div class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28"><div class="max-w-2xl">' +
+        '<span class="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-sm font-medium text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">' + icon('key', { size: 14 }) + ' ' + t('brand') + '</span>' +
+        '<h1 class="mt-5 text-title-md font-bold text-heading sm:text-title-lg">' + t('home.heroTitle') + '</h1>' +
+        '<p class="mt-4 text-lg text-muted">' + t('home.heroSubtitle') + '</p>' +
+        '<form data-search class="surface-card mt-8 flex flex-col gap-3 rounded-2xl border p-3 shadow-theme-md sm:flex-row sm:items-center">' +
+        '<div class="relative flex-1"><span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">' + icon('search', { size: 18 }) + '</span><input name="q" placeholder="' + t('home.searchPlaceholder') + '" class="focus-ring h-12 w-full rounded-lg border border-themed bg-transparent pl-10 pr-3 text-sm text-body"/></div>' +
+        '<button type="submit" class="flex h-12 items-center justify-center gap-2 rounded-lg bg-brand-500 px-6 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('search', { size: 18 }) + ' ' + t('home.searchCta') + '</button>' +
+        '</form></div></div></section>';
+
+      const statsSection =
+        '<section class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div class="grid grid-cols-2 gap-4 lg:grid-cols-4">' +
+        STATS.map((s) => '<div class="surface-card flex items-center gap-3 rounded-2xl border p-5"><span class="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-500 dark:bg-brand-500/15">' + icon(s.icon, { size: 20 }) + '</span><div><p class="text-xl font-bold text-heading">' + s.value + '</p><p class="text-xs text-muted">' + t(s.labelKey) + '</p></div></div>').join('') +
+        '</div></section>';
+
+      const featuredSection =
+        '<section class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"><div class="mb-8 flex items-end justify-between gap-4"><div><h2 class="text-title-sm font-bold text-heading">' + t('home.featuredTitle') + '</h2><p class="mt-1 text-muted">' + t('home.featuredSubtitle') + '</p></div>' +
+        '<a href="imoveis.html" class="hidden shrink-0 items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700 sm:flex">' + t('home.viewAll') + ' ' + icon('arrow-right', { size: 16 }) + '</a></div>' +
+        '<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' + featured.map((p) => UI.propertyCard(p)).join('') + '</div></section>';
+
+      const hoodSection =
+        '<section class="surface-card border-y border-themed"><div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"><h2 class="text-title-sm font-bold text-heading">' + t('home.neighborhoodsTitle') + '</h2><p class="mt-1 text-muted">' + t('home.neighborhoodsSubtitle') + '</p>' +
+        '<div class="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">' + neighborhoods.map((n) =>
+          '<a href="imoveis.html?neighborhood=' + encodeURIComponent(n) + '" class="flex items-center gap-2 rounded-xl border border-themed px-4 py-3 text-sm font-medium text-body transition hover:border-brand-300 hover:text-brand-600">' + icon('map-pin', { size: 16, className: 'text-brand-500' }) + ' ' + n + '</a>'
+        ).join('') + '</div></div></section>';
+
+      const howSection =
+        '<section class="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"><div class="text-center"><h2 class="text-title-sm font-bold text-heading">' + t('home.howTitle') + '</h2><p class="mt-1 text-muted">' + t('home.howSubtitle') + '</p></div>' +
+        '<div class="mt-10 grid gap-6 md:grid-cols-3">' + STEPS.map((s, i) =>
+          '<div class="surface-card relative rounded-2xl border p-6"><span class="absolute right-5 top-5 text-3xl font-bold text-brand-100 dark:text-brand-500/20">' + (i + 1) + '</span><span class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-50 text-brand-500 dark:bg-brand-500/15">' + icon(s.icon, { size: 24 }) + '</span><h3 class="mt-4 text-lg font-semibold text-heading">' + t(s.titleKey) + '</h3><p class="mt-2 text-sm text-muted">' + t(s.descKey) + '</p></div>'
+        ).join('') + '</div></section>';
+
+      const cta =
+        '<section class="mx-auto max-w-7xl px-4 pb-20 sm:px-6 lg:px-8"><div class="relative overflow-hidden rounded-3xl bg-brand-500 px-8 py-14 text-center shadow-theme-lg sm:px-16"><div class="absolute -top-16 -right-16 h-64 w-64 rounded-full bg-white/10"></div><div class="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-white/10"></div>' +
+        '<h2 class="relative text-title-sm font-bold text-white">' + t('home.ctaTitle') + '</h2><p class="relative mx-auto mt-3 max-w-xl text-brand-50">' + t('home.ctaSubtitle') + '</p>' +
+        '<a href="registro.html" class="relative mt-8 inline-flex h-12 items-center gap-2 rounded-lg bg-white px-6 text-sm font-semibold text-brand-600 transition hover:bg-brand-50">' + icon('building', { size: 18 }) + ' ' + t('home.ctaButton') + '</a></div></section>';
+
+      document.getElementById('tx-main').innerHTML = hero + statsSection + featuredSection + hoodSection + howSection + cta;
+
+      const form = document.querySelector('[data-search]');
+      if (form) form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        Rental.setPropertyFilters({ query: form.q.value.trim() });
+        window.location.href = 'imoveis.html';
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

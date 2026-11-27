@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const slug = new URLSearchParams(window.location.search).get('slug') || '';
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const properties = Rental.get().properties;
+      const property = Query.findBySlug(properties, slug);
+
+      if (!property) {
+        document.getElementById('tx-main').innerHTML =
+          '<div class="mx-auto max-w-3xl px-4 py-20">' +
+          UI.emptyState({ icon: 'building', title: t('detail.unavailable'), action: '<a href="imoveis.html" class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">' + t('detail.backToListings') + '</a>' }) +
+          '</div>';
+        return;
+      }
+      document.title = property.title + ' — ' + t('brand');
+
+      const similar = Query.similarProperties(properties, property);
+      const isCommercial = property.type === 'comercial';
+      const total = property.rent + property.condo + property.iptu;
+      const inputCls = 'focus-ring h-11 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body';
+
+      const specRow = (ic, val, lbl) => '<div class="flex items-center gap-2">' + icon(ic, { size: 20, className: 'text-brand-500' }) + '<span class="text-sm text-body">' + val + ' ' + lbl + '</span></div>';
+      const specs =
+        (!isCommercial ? specRow('bed', property.bedrooms, t('detail.bedrooms')) : '') +
+        specRow('bath', property.bathrooms, t('detail.bathrooms')) +
+        specRow('car', property.parking, t('detail.parking')) +
+        '<div class="flex items-center gap-2">' + icon('ruler', { size: 20, className: 'text-brand-500' }) + '<span class="text-sm text-body">' + property.area + ' m²</span></div>';
+
+      const amenities = property.amenities.length
+        ? '<div class="mt-6"><h2 class="text-lg font-semibold text-heading">' + t('detail.amenities') + '</h2><div class="mt-3 flex flex-wrap gap-2">' +
+          property.amenities.map((a) => '<span class="inline-flex items-center gap-1.5 rounded-lg border border-themed px-3 py-1.5 text-sm text-body">' + icon('check', { size: 14, className: 'text-success-500' }) + ' ' + t('amenities.' + a) + '</span>').join('') +
+          '</div></div>'
+        : '';
+
+      const main =
+        '<div><div class="flex flex-wrap items-center gap-3"><span class="rounded-md bg-gray-100 px-2.5 py-1 text-xs font-medium text-muted dark:bg-gray-800">' + t('types.' + property.type) + '</span>' + UI.propertyStatusPill(property.status) + '</div>' +
+        '<h1 class="mt-3 text-2xl font-bold text-heading">' + property.title + '</h1>' +
+        '<p class="mt-1 flex items-center gap-1.5 text-muted">' + icon('map-pin', { size: 16 }) + ' ' + property.address + ' — ' + property.neighborhood + ', ' + property.city + '/' + property.state + '</p>' +
+        '<div class="mt-6 flex flex-wrap gap-x-6 gap-y-3 border-y border-themed py-5">' + specs + '</div>' +
+        '<div class="mt-6"><h2 class="text-lg font-semibold text-heading">' + t('detail.overview') + '</h2><p class="mt-2 text-sm leading-relaxed text-muted">' + property.description + '</p></div>' +
+        amenities +
+        '<div class="mt-6"><h2 class="text-lg font-semibold text-heading">' + t('detail.location') + '</h2><div class="mt-3 flex h-56 items-center justify-center rounded-2xl border border-themed bg-gray-100 text-muted dark:bg-gray-800"><span class="flex items-center gap-2 text-sm">' + icon('map', { size: 20 }) + ' ' + property.neighborhood + ', ' + property.city + '</span></div></div></div>';
+
+      const sidebar =
+        '<aside class="space-y-6"><div class="surface-card rounded-2xl border p-5 lg:sticky lg:top-20">' +
+        '<p class="text-2xl font-bold text-heading">' + UI.fmt(property.rent) + '<span class="text-base font-normal text-muted">' + t('common.perMonth') + '</span></p>' +
+        '<dl class="mt-4 space-y-2 border-t border-themed pt-4 text-sm">' +
+        '<div class="flex justify-between"><dt class="text-muted">' + t('detail.rent') + '</dt><dd class="font-medium text-body">' + UI.fmt(property.rent) + '</dd></div>' +
+        '<div class="flex justify-between"><dt class="text-muted">' + t('detail.condo') + '</dt><dd class="font-medium text-body">' + UI.fmt(property.condo) + '</dd></div>' +
+        '<div class="flex justify-between"><dt class="text-muted">' + t('detail.iptu') + '</dt><dd class="font-medium text-body">' + UI.fmt(property.iptu) + '</dd></div>' +
+        '<div class="flex justify-between border-t border-themed pt-2"><dt class="font-semibold text-heading">' + t('detail.total') + '</dt><dd class="font-bold text-brand-600">' + UI.fmt(total) + '</dd></div></dl>' +
+        '<form data-interest class="mt-5 space-y-3 border-t border-themed pt-5"><h3 class="text-sm font-semibold text-heading">' + t('detail.interestTitle') + '</h3><p class="text-xs text-muted">' + t('detail.interestSubtitle') + '</p>' +
+        '<input name="name" required placeholder="' + t('detail.name') + '" class="' + inputCls + '"/>' +
+        '<input name="email" type="email" required placeholder="' + t('detail.email') + '" class="' + inputCls + '"/>' +
+        '<input name="phone" placeholder="' + t('detail.phone') + '" class="' + inputCls + '"/>' +
+        '<textarea name="message" rows="3" placeholder="' + t('detail.messagePlaceholder') + '" class="focus-ring w-full rounded-lg border border-themed bg-transparent px-3 py-2 text-sm text-body"></textarea>' +
+        '<button type="submit" class="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-brand-500 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('mail', { size: 16 }) + ' ' + t('detail.send') + '</button>' +
+        '</form></div></aside>';
+
+      const similarSection = similar.length
+        ? '<section class="mt-12"><h2 class="mb-6 text-xl font-bold text-heading">' + t('detail.similar') + '</h2><div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">' + similar.map((p) => UI.propertyCard(p)).join('') + '</div></section>'
+        : '';
+
+      document.getElementById('tx-main').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">' +
+        '<div class="mb-5">' + UI.breadcrumb([{ label: t('nav.home'), href: 'index.html' }, { label: t('nav.listings'), href: 'imoveis.html' }, { label: property.title }]) + '</div>' +
+        UI.gallery(property.slug, property.photos, property.title) +
+        '<div class="mt-8 grid gap-8 lg:grid-cols-[1fr_360px]">' + main + sidebar + '</div>' +
+        similarSection + '</div>';
+
+      const form = document.querySelector('[data-interest]');
+      if (form) form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!form.name.value.trim() || !form.email.value.trim()) return;
+        UI.notify(t('detail.sent'), 'success');
+        form.reset();
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

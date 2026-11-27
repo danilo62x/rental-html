@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="https://cdn.jsdelivr.net/npm/apexcharts@3.49.1/dist/apexcharts.min.js"></script>
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    let charts = [];
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const st = Rental.get();
+      const L = Rental.lookups();
+      const m = Query.computeMetrics(st.properties, st.contracts, st.charges, L.ownerFeePct);
+      const status = Query.countByStatus(st.properties);
+      const upcoming = Query.upcomingDue(st.charges).slice(0, 6);
+      const recent = Query.recentContracts(st.contracts, 5);
+
+      const kpis =
+        UI.kpiCard({ title: t('dashboard.activeContracts'), value: String(m.activeContracts), icon: 'file-signature', accent: 'brand', trend: 'up', trendValue: '+3' }) +
+        UI.kpiCard({ title: t('dashboard.occupancy'), value: m.occupancyRate.toFixed(0) + '%', icon: 'percent', accent: 'success', trend: 'up', trendValue: '+2%' }) +
+        UI.kpiCard({ title: t('dashboard.receivable'), value: UI.fmt(m.receivableOpen), icon: 'banknote', accent: 'info', hint: m.overdueCount + ' ' + t('dashboard.openCharges') }) +
+        UI.kpiCard({ title: t('dashboard.defaultRate'), value: m.defaultRate.toFixed(1) + '%', icon: 'alert-triangle', accent: 'error', trend: 'down', trendValue: '-0.4%' });
+
+      const upcomingList = upcoming.length === 0
+        ? '<p class="py-6 text-center text-sm text-muted">' + t('dashboard.upcomingEmpty') + '</p>'
+        : '<ul class="divide-y divide-themed">' + upcoming.map((c) =>
+            '<li class="flex items-center justify-between gap-3 py-3"><div class="min-w-0"><p class="truncate text-sm font-medium text-heading">' + L.contractTenantName(c.contractId) + '</p><p class="text-xs text-muted">' + t('dashboard.dueOn', { date: UI.fmtDate(c.dueDate) }) + '</p></div>' +
+            '<div class="flex shrink-0 items-center gap-2"><span class="text-sm font-semibold tabular-nums text-body">' + UI.fmt(c.amount) + '</span>' + UI.chargeStatusPill(Query.liveChargeStatus(c)) + '</div></li>'
+          ).join('') + '</ul>';
+
+      const recentList = '<ul class="divide-y divide-themed">' + recent.map((c) =>
+        '<li class="flex items-center justify-between gap-3 py-3"><div class="flex min-w-0 items-center gap-3"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-500 dark:bg-brand-500/15">' + icon('file-text', { size: 16 }) + '</span><div class="min-w-0"><p class="truncate text-sm font-medium text-heading">' + L.tenantName(c.tenantId) + '</p><p class="truncate text-xs text-muted">' + L.propertyTitle(c.propertyId) + '</p></div></div>' + UI.statusPill(c.status) + '</li>'
+      ).join('') + '</ul>';
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('dashboard.title'), subtitle: t('dashboard.subtitle') }) +
+        '<div class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">' + kpis + '</div>' +
+        '<div class="mt-5 grid gap-5 lg:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm lg:col-span-2"><div class="mb-4 flex items-center justify-between"><div><h3 class="text-base font-semibold text-heading">' + t('dashboard.receiptsTitle') + '</h3><p class="text-xs text-muted">' + t('dashboard.receiptsSubtitle') + '</p></div><span class="rounded-lg bg-brand-50 px-3 py-1 text-sm font-semibold text-brand-600 dark:bg-brand-500/15">' + UI.fmt(m.monthPayout) + ' · ' + t('dashboard.monthPayout') + '</span></div><div id="chart-receipts"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm"><h3 class="mb-2 text-base font-semibold text-heading">' + t('dashboard.occupancyTitle') + '</h3><div id="chart-occupancy"></div>' +
+        '<div class="mt-3 grid grid-cols-2 gap-2 text-sm"><div class="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800"><span class="text-muted">' + t('propertyStatus.alugado') + '</span><span class="font-semibold text-body">' + status.alugado + '</span></div><div class="flex items-center justify-between rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-800"><span class="text-muted">' + t('propertyStatus.disponivel') + '</span><span class="font-semibold text-body">' + status.disponivel + '</span></div></div></div>' +
+        '</div>' +
+        '<div class="mt-5 grid gap-5 lg:grid-cols-3">' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm"><h3 class="mb-2 text-base font-semibold text-heading">' + t('dashboard.byTypeTitle') + '</h3><div id="chart-type"></div></div>' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm"><div class="mb-3 flex items-center justify-between"><h3 class="text-base font-semibold text-heading">' + t('dashboard.upcomingTitle') + '</h3><a href="app-cobrancas.html" class="text-xs font-medium text-brand-600 hover:text-brand-700">' + t('dashboard.viewAll') + '</a></div>' + upcomingList + '</div>' +
+        '<div class="surface-card rounded-2xl border p-5 shadow-theme-sm"><div class="mb-3 flex items-center justify-between"><h3 class="text-base font-semibold text-heading">' + t('dashboard.recentTitle') + '</h3><a href="app-contratos.html" class="text-xs font-medium text-brand-600 hover:text-brand-700">' + t('dashboard.viewAll') + '</a></div>' + recentList + '</div>' +
+        '</div>';
+
+      renderCharts();
+    };
+
+    function renderCharts() {
+      if (typeof ApexCharts === 'undefined') return;
+      charts.forEach((c) => c.destroy());
+      charts = [];
+      const t = UI.t;
+      const st = Rental.get();
+      const L = Rental.lookups();
+      const dark = UIState.get().darkMode;
+      const baseText = dark ? '#98a2b3' : '#667085';
+      const grid = dark ? '#1f2937' : '#e4e7ec';
+      const common = {
+        chart: { fontFamily: 'Outfit, sans-serif', toolbar: { show: false }, foreColor: baseText },
+        grid: { borderColor: grid, strokeDashArray: 3 },
+        dataLabels: { enabled: false },
+        tooltip: { theme: dark ? 'dark' : 'light' },
+      };
+
+      const series = Query.receivableSeries(st.charges);
+      const months = series.map((p) => Format.monthShort(p.month, UI.lang()));
+      const m = Query.computeMetrics(st.properties, st.contracts, st.charges, L.ownerFeePct);
+      const byType = Query.countByType(st.properties);
+
+      const recEl = document.getElementById('chart-receipts');
+      if (recEl) {
+        const c = new ApexCharts(recEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'area', height: 300, stacked: false }),
+          series: [
+            { name: t('dashboard.received'), data: series.map((p) => Math.round(p.received)) },
+            { name: t('dashboard.expected'), data: series.map((p) => Math.round(p.expected)) },
+          ],
+          xaxis: { categories: months },
+          yaxis: { labels: { formatter: (v) => UI.fmtCompact(v) } },
+          stroke: { curve: 'smooth', width: 2 },
+          fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0.05 } },
+          legend: { show: true, position: 'top' },
+          colors: ['#465fff', '#12b76a'],
+        }));
+        c.render(); charts.push(c);
+      }
+
+      const occEl = document.getElementById('chart-occupancy');
+      if (occEl) {
+        const c = new ApexCharts(occEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'radialBar', height: 260 }),
+          series: [Number(m.occupancyRate.toFixed(0))],
+          labels: [t('dashboard.occupancy')],
+          colors: ['#465fff'],
+          plotOptions: { radialBar: { hollow: { size: '62%' }, dataLabels: { value: { formatter: (v) => v + '%', fontSize: '22px' } } } },
+        }));
+        c.render(); charts.push(c);
+      }
+
+      const typeEl = document.getElementById('chart-type');
+      if (typeEl) {
+        const c = new ApexCharts(typeEl, Object.assign({}, common, {
+          chart: Object.assign({}, common.chart, { type: 'donut', height: 280 }),
+          series: byType.map((s) => s.count),
+          labels: byType.map((s) => t('types.' + s.type)),
+          legend: { position: 'bottom' },
+          colors: ['#465fff', '#12b76a', '#f79009'],
+          dataLabels: { enabled: true },
+          plotOptions: { pie: { donut: { size: '62%' } } },
+        }));
+        c.render(); charts.push(c);
+      }
+    }
+
+    window.onThemeChange = renderCharts;
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

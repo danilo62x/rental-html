@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="app" data-guard="true">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    const TYPES = ['apartamento', 'casa', 'comercial'];
+    const STATUSES = ['disponivel', 'alugado', 'manutencao', 'reservado'];
+    const ui = { type: '', status: '', editing: null };
+
+    function rows() {
+      return Query.filterProperties(Rental.get().properties, { type: ui.type, status: ui.status });
+    }
+
+    function modalBody(p) {
+      const t = UI.t;
+      const ctrl = 'focus-ring h-11 w-full rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const lbl = 'mb-1.5 block text-sm font-medium text-heading';
+      const owners = Rental.get().owners;
+      const sel = (name, label, opts, val, prefix) => '<div><label class="' + lbl + '">' + label + '</label><select name="' + name + '" class="' + ctrl + '">' + opts.map((o) => '<option value="' + o + '"' + (val === o ? ' selected' : '') + '>' + t(prefix + '.' + o) + '</option>').join('') + '</select></div>';
+      const inp = (name, label, type, val) => '<div><label class="' + lbl + '">' + label + '</label><input name="' + name + '" type="' + (type || 'text') + '" value="' + (val != null ? val : '') + '" class="' + ctrl + '"/></div>';
+      const ownerOpts = owners.map((o) => '<option value="' + o.id + '"' + (p && p.ownerId === o.id ? ' selected' : '') + '>' + o.name + '</option>').join('');
+      return (
+        '<form data-prop-form class="space-y-4">' +
+        inp('title', t('properties.form.title'), 'text', p ? p.title : '') +
+        '<div class="grid gap-4 sm:grid-cols-2">' + sel('type', t('properties.form.type'), TYPES, p ? p.type : 'apartamento', 'types') + sel('status', t('properties.form.status'), STATUSES, p ? p.status : 'disponivel', 'propertyStatus') + '</div>' +
+        '<div class="grid gap-4 sm:grid-cols-3">' + inp('rent', t('properties.form.rent'), 'number', p ? p.rent : 0) + inp('condo', t('properties.form.condo'), 'number', p ? p.condo : 0) + inp('iptu', t('properties.form.iptu'), 'number', p ? p.iptu : 0) + '</div>' +
+        '<div class="grid gap-4 sm:grid-cols-4">' + inp('bedrooms', t('properties.form.bedrooms'), 'number', p ? p.bedrooms : 1) + inp('bathrooms', t('properties.form.bathrooms'), 'number', p ? p.bathrooms : 1) + inp('parking', t('properties.form.parking'), 'number', p ? p.parking : 0) + inp('area', t('properties.form.area'), 'number', p ? p.area : 50) + '</div>' +
+        inp('address', t('properties.form.address'), 'text', p ? p.address : '') +
+        '<div class="grid gap-4 sm:grid-cols-2">' + inp('neighborhood', t('properties.form.neighborhood'), 'text', p ? p.neighborhood : '') + inp('city', t('properties.form.city'), 'text', p ? p.city : 'São Paulo') + '</div>' +
+        '<div><label class="' + lbl + '">' + t('properties.form.owner') + '</label><select name="ownerId" class="' + ctrl + '">' + ownerOpts + '</select></div>' +
+        '</form>'
+      );
+    }
+
+    function openPropModal(p) {
+      const t = UI.t;
+      ui.editing = p;
+      const footer =
+        '<button type="button" data-modal-close class="rounded-lg border border-themed px-4 py-2 text-sm font-medium text-body hover:bg-gray-50 dark:hover:bg-gray-800">' + t('common.cancel') + '</button>' +
+        '<button type="button" data-prop-save class="rounded-lg bg-brand-500 px-4 py-2 text-sm font-medium text-white hover:bg-brand-600">' + t('common.save') + '</button>';
+      const host = document.getElementById('prop-modal-host');
+      host.innerHTML = UI.modal('prop-modal', { title: p ? t('properties.edit') : t('properties.create'), body: modalBody(p), footer: footer, size: 'lg' });
+      UI.openModal('prop-modal');
+      host.querySelector('[data-prop-save]').addEventListener('click', saveProp);
+    }
+
+    function saveProp() {
+      const t = UI.t;
+      const form = document.querySelector('[data-prop-form]');
+      const title = form.title.value.trim();
+      if (!title) { UI.notify(t('properties.form.title'), 'error'); return; }
+      const p = ui.editing;
+      const draft = {
+        title, type: form.type.value, status: form.status.value,
+        rent: Number(form.rent.value), condo: Number(form.condo.value), iptu: Number(form.iptu.value),
+        bedrooms: Number(form.bedrooms.value), bathrooms: Number(form.bathrooms.value), parking: Number(form.parking.value), area: Number(form.area.value),
+        address: form.address.value, neighborhood: form.neighborhood.value, city: form.city.value, ownerId: Number(form.ownerId.value),
+      };
+      if (p) Rental.updateProperty(p.id, draft);
+      else Rental.addProperty(draft);
+      UI.notify(t('properties.saved'), 'success');
+      UI.closeModal('prop-modal');
+      window.renderPage();
+    }
+
+    function buildTable() {
+      const t = UI.t;
+      const L = Rental.lookups();
+      return UI.dataTable({
+        id: 'props-table',
+        rows: rows(),
+        pageSize: 8,
+        searchKeys: ['title', 'neighborhood', 'city'],
+        columns: [
+          { key: 'title', header: t('properties.columnProperty'), render: (p) => '<div><p class="font-medium text-heading">' + p.title + '</p><p class="text-xs text-muted">' + p.neighborhood + ', ' + p.city + '</p></div>' },
+          { key: 'type', header: t('properties.columnType'), render: (p) => '<span class="text-muted">' + t('types.' + p.type) + '</span>' },
+          { key: 'rent', header: t('properties.columnRent'), render: (p) => '<span class="font-semibold tabular-nums text-heading">' + UI.fmt(p.rent) + '</span>' },
+          { key: 'ownerId', header: t('properties.columnOwner'), render: (p) => '<span class="text-muted">' + L.ownerName(p.ownerId) + '</span>' },
+          { key: 'status', header: t('properties.columnStatus'), render: (p) => UI.propertyStatusPill(p.status) },
+          { key: null, header: t('properties.columnActions'), sortable: false, render: (p) => {
+            const opts = STATUSES.map((s) => '<option value="' + s + '"' + (p.status === s ? ' selected' : '') + '>' + t('propertyStatus.' + s) + '</option>').join('');
+            return '<div class="flex items-center gap-2"><select data-status-of="' + p.id + '" class="focus-ring h-8 rounded-lg border border-themed bg-transparent px-2 text-xs text-body">' + opts + '</select><button type="button" data-edit="' + p.id + '" class="flex h-8 w-8 items-center justify-center rounded-lg border border-themed text-muted hover:text-brand-600">' + UI.icon('edit', { size: 15 }) + '</button></div>';
+          } },
+        ],
+      });
+    }
+
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const selectCls = 'focus-ring h-10 rounded-lg border border-themed bg-card-bg px-3 text-sm text-body surface-card';
+      const typeOpts = '<option value="">' + t('properties.filterType') + '</option>' + TYPES.map((tp) => '<option value="' + tp + '"' + (ui.type === tp ? ' selected' : '') + '>' + t('types.' + tp) + '</option>').join('');
+      const statusOpts = '<option value="">' + t('properties.filterStatus') + '</option>' + STATUSES.map((s) => '<option value="' + s + '"' + (ui.status === s ? ' selected' : '') + '>' + t('propertyStatus.' + s) + '</option>').join('');
+
+      document.getElementById('page').innerHTML =
+        UI.pageHeader({ title: t('properties.title'), subtitle: t('properties.subtitle', { count: Rental.get().properties.length }), action: '<button type="button" data-new class="flex h-10 items-center gap-2 rounded-lg bg-brand-500 px-4 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('plus', { size: 16 }) + ' ' + t('properties.new') + '</button>' }) +
+        UI.filterBar('<select data-type class="' + selectCls + '">' + typeOpts + '</select><select data-status class="' + selectCls + '">' + statusOpts + '</select>') +
+        buildTable() +
+        '<div id="prop-modal-host"></div>';
+
+      UI.renderTable('props-table');
+      wire();
+    };
+
+    function wire() {
+      const page = document.getElementById('page');
+      page.querySelector('[data-new]').addEventListener('click', () => openPropModal(null));
+      page.querySelector('[data-type]').addEventListener('change', (e) => { ui.type = e.target.value; UI.setTableRows('props-table', rows()); });
+      page.querySelector('[data-status]').addEventListener('change', (e) => { ui.status = e.target.value; UI.setTableRows('props-table', rows()); });
+      page.addEventListener('click', (e) => {
+        const ed = e.target.closest('[data-edit]');
+        if (ed) { const p = Rental.get().properties.find((x) => x.id === Number(ed.getAttribute('data-edit'))); openPropModal(p); }
+      });
+      page.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-status-of]');
+        if (sel) { Rental.setPropertyStatus(Number(sel.getAttribute('data-status-of')), sel.value); UI.notify(UI.t('properties.statusChanged'), 'success'); UI.setTableRows('props-table', rows()); }
+      });
+    }
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>

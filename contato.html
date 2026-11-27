@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>Locação — Aluguéis &amp; Contratos</title>
+  <link rel="stylesheet" href="assets/css/tailwind.css" />
+  <script src="assets/js/state.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/format.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/query.js"></script>
+  <script src="assets/js/rental.js"></script>
+  <script src="assets/js/icons.js"></script>
+  <script src="assets/js/i18n.js"></script>
+</head>
+<body data-shell="public">
+  <div id="app"><div id="page"></div></div>
+
+  <script>
+    window.renderPage = function () {
+      const t = UI.t, icon = UI.icon;
+      const inputCls = 'focus-ring h-11 w-full rounded-lg border border-themed bg-transparent px-3 text-sm text-body';
+      const info = [
+        { icon: 'map-pin', value: t('contact.address') },
+        { icon: 'phone', value: t('contact.phone') },
+        { icon: 'mail', value: t('contact.emailValue') },
+        { icon: 'clock', value: t('contact.hours') },
+      ];
+
+      document.getElementById('tx-main').innerHTML =
+        '<div class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">' +
+        '<div class="mx-auto max-w-2xl text-center"><h1 class="text-title-sm font-bold text-heading">' + t('contact.title') + '</h1><p class="mt-2 text-muted">' + t('contact.subtitle') + '</p></div>' +
+        '<div class="mt-10 grid gap-8 lg:grid-cols-[1fr_360px]">' +
+        '<form data-contact class="surface-card space-y-4 rounded-2xl border p-6">' +
+        '<div class="grid gap-4 sm:grid-cols-2">' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('contact.name') + '</label><input name="name" required class="' + inputCls + '"/></div>' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('contact.email') + '</label><input name="email" type="email" required class="' + inputCls + '"/></div></div>' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('contact.subject') + '</label><input name="subject" class="' + inputCls + '"/></div>' +
+        '<div><label class="mb-1.5 block text-sm font-medium text-heading">' + t('contact.message') + '</label><textarea name="message" required rows="5" class="focus-ring w-full rounded-lg border border-themed bg-transparent px-3 py-2 text-sm text-body"></textarea></div>' +
+        '<button type="submit" class="flex h-11 items-center justify-center gap-2 rounded-lg bg-brand-500 px-6 text-sm font-medium text-white transition hover:bg-brand-600">' + icon('mail', { size: 16 }) + ' ' + t('contact.send') + '</button>' +
+        '</form>' +
+        '<aside class="surface-card h-fit rounded-2xl border p-6"><h2 class="text-base font-semibold text-heading">' + t('contact.infoTitle') + '</h2><ul class="mt-4 space-y-4">' +
+        info.map((i) => '<li class="flex items-start gap-3"><span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-500 dark:bg-brand-500/15">' + icon(i.icon, { size: 16 }) + '</span><span class="text-sm text-body">' + i.value + '</span></li>').join('') +
+        '</ul></aside></div></div>';
+
+      const form = document.querySelector('[data-contact]');
+      if (form) form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        if (!form.name.value.trim() || !form.email.value.trim() || !form.message.value.trim()) return;
+        UI.notify(t('contact.sent'), 'success');
+        form.reset();
+      });
+    };
+  </script>
+  <script src="assets/js/layout.js"></script>
+</body>
+</html>
